@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <title>Ұлы Жібек жолы - Интерактивті жоба</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body, html { margin: 0; padding: 0; overflow: hidden; font-family: 'Georgia', serif; background-color: #f4ece0; }
+        #map { height: 100vh; width: 100%; z-index: 1; }
+
+        .header-title {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            z-index: 1000; background: #fdf5e6; background-image: url('https://www.transparenttextures.com/patterns/parchment.png');
+            padding: 15px 30px; border: 3px double #8b4513; border-radius: 8px;
+            font-size: 26px; color: #5d4037; font-weight: bold; text-align: center; box-shadow: 0 0 15px rgba(0,0,0,0.3);
+        }
+
+        /* Музыка батырмасы және ползунок стилі */
+        .music-controls {
+            position: absolute; bottom: 30px; left: 30px; z-index: 1000;
+            display: flex; align-items: center; gap: 15px;
+            background: #fdf5e6; border: 3px solid #8b4513; padding: 10px 20px;
+            border-radius: 50px; box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+        }
+
+        #musicBtn { cursor: pointer; font-size: 28px; transition: 0.3s; }
+        #musicBtn:hover { transform: scale(1.1); }
+
+        #volumeSlider {
+            cursor: pointer; accent-color: #8b4513; width: 100px;
+        }
+
+        .modal {
+            display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.85); backdrop-filter: blur(5px); animation: fadeIn 0.3s ease-out;
+        }
+
+        .modal-content {
+            background-color: #fdf5e6; background-image: url('https://www.transparenttextures.com/patterns/parchment.png');
+            margin: 2% auto; padding: 30px; border: 5px double #8b4513; width: 85%; max-width: 900px;
+            border-radius: 15px; position: relative; max-height: 90vh; overflow-y: auto; text-align: center;
+        }
+
+        .close { position: absolute; right: 25px; top: 15px; color: #8b4513; font-size: 45px; font-weight: bold; cursor: pointer; }
+
+        .modal-img { width: 100%; max-height: 400px; object-fit: cover; border: 3px solid #8b4513; border-radius: 10px; margin-bottom: 20px; }
+        .modal-title { font-size: 38px; color: #8b4513; margin-bottom: 10px; border-bottom: 3px solid #8b4513; display: inline-block; padding-bottom: 5px; }
+        .modal-text { font-size: 20px; color: #3e2723; line-height: 1.8; text-align: justify; margin-bottom: 25px; padding: 0 15px; }
+
+        .goods-section { margin-top: 20px; padding-top: 20px; border-top: 2px dashed #8b4513; }
+        .goods-title { font-size: 24px; color: #8b4513; margin-bottom: 20px; font-weight: bold; }
+        .goods-container { display: flex; justify-content: center; gap: 15px; flex-wrap: wrap; }
+        .good-card {
+            background: rgba(139, 69, 19, 0.1); border: 1px solid #8b4513; border-radius: 10px;
+            padding: 10px; width: 120px; transition: 0.3s;
+        }
+        .good-card:hover { transform: scale(1.1); background: rgba(139, 69, 19, 0.2); }
+        .good-icon { font-size: 40px; }
+        .good-name { font-size: 15px; font-weight: bold; color: #5d4037; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="header-title">Ұлы Жібек жолы: Керуен жорығы</div>
+
+<audio id="bgMusic" loop>
+    <source src="silkroad.mp3" type="audio/mpeg">
+</audio>
+
+<div class="music-controls">
+    <div id="musicBtn" onclick="toggleMusic()">🔈</div>
+    <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="0.2" oninput="changeVolume(this.value)">
+</div>
+
+<div id="map"></div>
+
+<div id="cityModal" class="modal" onclick="closeModal()">
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <span class="close" onclick="closeModal()">&times;</span>
+        <h2 id="modalTitle" class="modal-title"></h2>
+        <img id="modalImg" class="modal-img" src="" alt="Қала көрінісі">
+        <div id="modalText" class="modal-text"></div>
+        
+        <div class="goods-section">
+            <div class="goods-title">Қаладағы басты тауарлар:</div>
+            <div id="goodsContainer" class="goods-container"></div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    var map = L.map('map').setView([43.0, 70.0], 5);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png').addTo(map);
+
+    const T = {
+        silk: { name: "Жібек", icon: "🧣" },
+        tea: { name: "Шай", icon: "🍃" },
+        horse: { name: "Жылқы", icon: "🐎" },
+        gold: { name: "Алтын", icon: "💰" },
+        spices: { name: "Дәмдеуіш", icon: "🌶️" },
+        ceramics: { name: "Қыш", icon: "🏺" },
+        paper: { name: "Қағаз", icon: "📜" },
+        wool: { name: "Жүн", icon: "🧶" },
+        silver: { name: "Күміс", icon: "🪙" },
+        weapons: { name: "Қару", icon: "⚔️" }
+    };
+
+    var cities = [
+        { 
+            name: "Сиань", 
+            coords: [34.26, 108.94], 
+            img: "xian.jpg", 
+            goods: [T.silk, T.tea, T.ceramics, T.paper], 
+            text: "Сиань (Чанъань) — Ұлы Жібек жолының ресми басталған жері және ежелгі Қытайдың астанасы. Мұнда керуендерге әлемге әйгілі қытай жібегі, нәзік фарфор және шай тиелген. Қаланың үлкен базарлары мен қолөнер шеберханалары бүкіл әлемнен келген көпестердің бас қосатын орны болды. Саудагерлер мұнда айлап қалып, батысқа баратын ұзақ жолға дайындалатын." 
+        },
+        { 
+            name: "Дуньхуан", 
+            coords: [40.14, 94.66], 
+            img: "dunhuang.jpg", 
+            goods: [T.silk, T.paper, T.tea], 
+            text: "Дуньхуан — Гоби шөлінің шетіндегі киелі оазис. Бұл қала мәдениеттер мен діндердің тоғысқан жері. Қаладағы әйгілі Могао үңгірлерінде мыңдаған будда мүсіндері мен ежелгі қолжазбалар сақталған. Саудагерлер мұнда қауіпті Такла-Макан шөлін кесіп өтпес бұрын азық-түлік қорын жаңартып, құдайлардан жол сұрайтын." 
+        },
+        { 
+            name: "Суяб", 
+            coords: [42.86, 75.24], 
+            img: "suyab.jpg", 
+            goods: [T.horse, T.wool, T.silver], 
+            text: "Суяб — Жетісу өңіріндегі маңызды қала, Батыс Түрік қағанатының астанасы. Ол сауда жолдарының қиылысында орналасқандықтан, мұнда түрлі ұлт өкілдері: түріктер, соғдылықтар, қытайлар мен арабтар бірге өмір сүрген. Қала өзінің еркін саудасымен және түрлі діндердің бір арнада тоғысуымен ерекшеленді." 
+        },
+        { 
+            name: "Сайрам", 
+            coords: [42.34, 69.75], 
+            img: "sairam.jpg", 
+            goods: [T.wool, T.horse, T.silver], 
+            text: "Сайрам (Испиджаб) — орта ғасырлардағы Қазақстанның ең бай қалаларының бірі. Ол «Ақ қала» деген атпен де белгілі болған. Мұнда маталар мен ақша айырбастау, сондай-ақ мал саудасы өте қатты дамыды. Сайрам Жібек жолының солтүстік тармағындағы ең ірі транзиттік торап болды, мұнда жүздеген керуен сарайлар қызмет етті." 
+        },
+        { 
+            name: "Тараз", 
+            coords: [42.90, 71.37], 
+            img: "taraz.jpg", 
+            goods: [T.horse, T.paper, T.wool], 
+            text: "Тараз — «көпестер қаласы». 2000 жылдан астам тарихы бар қала Жібек жолының ең маңызды буыны болды. 751 жылы Тараз маңында өткен Атлах шайқасынан кейін әлемге қағаз жасау құпиясы таралды. Қала өзінің моншаларымен, күміс теңгелерімен және шебер қышшыларымен бүкіл Шығысқа танымал болды." 
+        },
+        { 
+            name: "Отырар", 
+            coords: [42.60, 68.00], 
+            img: "otrar.jpg", 
+            goods: [T.ceramics, T.gold, T.paper], 
+            text: "Отырар — Орталық Азиядағы ғылым мен мәдениеттің орталығы. Әйгілі Әл-Фарабидің туған жері. Қалада Александрия кітапханасынан кейін екінші орында тұрған аса бай кітапхана болған. Отырар өзінің монета соғу сарайымен, дамыған су құбырлары жүйесімен және жау алмайтын бекіністерімен Жібек жолындағы ең қуатты қалалардың бірі болды." 
+        },
+        { 
+            name: "Түркістан", 
+            coords: [43.35, 68.27], 
+            img: "turkestan.jpg", 
+            goods: [T.silver, T.wool, T.gold], 
+            text: "Түркістан (Иасы) — бүкіл түркі әлемінің рухани астанасы. Қожа Ахмет Ясауи кесенесі бой көтергеннен кейін қала Жібек жолы бойындағы басты рухани аялдамаға айналды. Керуендер мұнда зиярат ету үшін ғана емес, сонымен қатар Орталық Азияның саяси және экономикалық мәселелерін шешу үшін де жиналатын." 
+        },
+        { 
+            name: "Сауран", 
+            coords: [43.70, 67.77], 
+            img: "sauran.jpg", 
+            goods: [T.wool, T.ceramics, T.horse], 
+            text: "Сауран — қазақ даласындағы бірегей суландыру (кәріз) жүйесімен танымал болған бекініс-қала. Қаланың биік дуалдары мен жеті қабатты мұнаралары оны Жібек жолындағы ең қорғалған нүктелердің бірі етті. Сауранның айналмалы мұнаралары мен ірі медреселері оның мәдени деңгейінің жоғары болғанын көрсетеді." 
+        },
+        { 
+            name: "Самарқанд", 
+            coords: [39.65, 66.97], 
+            img: "samarkand.jpg", 
+            goods: [T.silk, T.spices, T.gold], 
+            text: "Самарқанд — Әмір Темір империясының астанасы, «Шығыс інжу-маржаны». Бұл қала сауда жолдарының нағыз тоғысқан жері. Регистан алаңы мен зәулім мешіттер саудагерлердің көз жауын алып, қаланы ертегідей етіп көрсеткен. Самарқандтың көгілдір қыштары мен жібек қағазы Батыс пен Шығыста алтынмен тең бағаланды." 
+        },
+        { 
+            name: "Мерв", 
+            coords: [37.66, 62.17], 
+            img: "merv.jpg", 
+            goods: [T.spices, T.gold, T.silk], 
+            text: "Мерв — Түрікменстан аумағындағы ежелгі мегаполис. Өз заманында ол әлемдегі ең үлкен қалалардың бірі болған. Керуендер бұл жерде демалып, Иран мен Месопотамияға барар алдында тауарларын жаңартқан. Ол «Әлемнің анасы» деген атаққа ие болып, Хорасан өлкесінің гүлденген бағы болды." 
+        },
+        { 
+            name: "Бағдад", 
+            coords: [33.31, 44.36], 
+            img: "baghdad.jpg", 
+            goods: [T.spices, T.gold, T.paper], 
+            text: "Бағдад — Араб халифатының жүрегі, ғылым мен өнердің орталығы. Қаладағы «Даналық үйі» кітапханасы әлемнің түкпір-түкпірінен ғалымдарды жинады. Саудагерлер Бағдадтың алтын динарлары мен шығыс дәмдеуіштеріне қызығып, алыс жолдарды еңсерген. Ол Мың бір түн ертегілерінің мекені ретінде тарихта қалды." 
+        },
+        { 
+            name: "Ыстамбұл", 
+            coords: [41.00, 28.97], 
+            img: "istanbul.jpg", 
+            goods: [T.silk, T.spices, T.weapons], 
+            text: "Ыстамбұл (Константинополь) — Ұлы Жібек жолының Еуропаға ашылатын қақпасы. Екі құрлық пен екі теңіздің түйіскен жерінде орналасқан қала сауданың ең соңғы және ең бай нүктесі болды. Мұнда Азияның жібегі мен дәмдеуіштері Еуропаның алтыны мен қару-жарағына айырбасталатын." 
+        }
+    ];
+
+    cities.forEach(function(city) {
+        var marker = L.marker(city.coords).addTo(map);
+        
+        marker.on('click', function(e) {
+            map.flyTo(city.coords, 7, {
+                animate: true,
+                duration: 0.7 
+            });
+
+            setTimeout(function() {
+                showModal(city);
+            }, 400); 
+        });
+    });
+
+    L.polyline(cities.map(c => c.coords), {color: '#8b4513', weight: 4, opacity: 0.6, dashArray: '10, 15'}).addTo(map);
+
+    function showModal(city) {
+        document.getElementById('modalTitle').innerText = city.name;
+        document.getElementById('modalImg').src = city.img;
+        document.getElementById('modalText').innerText = city.text;
+        const container = document.getElementById('goodsContainer');
+        container.innerHTML = '';
+        city.goods.forEach(item => {
+            container.innerHTML += `<div class="good-card"><div class="good-icon">${item.icon}</div><div class="good-name">${item.name}</div></div>`;
+        });
+        document.getElementById('cityModal').style.display = "block";
+    }
+
+    function closeModal() { document.getElementById('cityModal').style.display = "none"; }
+
+    // Музыканы басқару
+    var music = document.getElementById("bgMusic");
+    var musicBtn = document.getElementById("musicBtn");
+    
+    // Начальная громкость
+    music.volume = 0.2;
+
+    function toggleMusic() {
+        if (music.paused) {
+            music.play();
+            musicBtn.innerText = "🔊";
+        } else {
+            music.pause();
+            musicBtn.innerText = "🔈";
+        }
+    }
+
+    function changeVolume(val) {
+        music.volume = val;
+    }
+</script>
+</body>
+</html>
